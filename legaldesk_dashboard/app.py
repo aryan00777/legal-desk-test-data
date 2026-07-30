@@ -731,7 +731,6 @@ def summary_page(data, customers, products, entry):
 
 ## Business questions
 1. What do customers buy in their next order?
-2. How do one-time and repeat customers differ in number and business value?
 
 ## Key insights
 - {repeat_rate:.1%} of purchasing customers are repeat customers; they generate {repeat_revenue_share:.1%} of observed customer revenue.
@@ -762,7 +761,7 @@ GA4 traffic and funnel events; campaign and channel; acquisition cost; refunds a
     for item in [
         "Weekly/monthly order trend", "Product frequency versus revenue", "Top 10 customers",
         "Purchase weekday/month pattern", "Cross-sell next-product chart",
-        "Repeat versus one-time comparison", "Entry-product chart", "Data-quality summary",
+        "Entry-product chart", "Data-quality summary",
     ]:
         st.checkbox(item, key=f"check_{item}")
 

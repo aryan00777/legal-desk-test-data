@@ -5,7 +5,6 @@ A simple Streamlit dashboard for the Legal Desk data-science student task. It lo
 ## Business questions
 
 - What do customers buy in their next observed order?
-- How do repeat and one-time customers differ?
 - Which products introduce valuable customers?
 - How are orders, product popularity, revenue, and customer value distributed?
 
@@ -13,10 +12,9 @@ A simple Streamlit dashboard for the Legal Desk data-science student task. It lo
 
 1. Required Visualizations
 2. Cross-Sell: What Customers Buy Next
-3. Repeat vs One-Time Customers
-4. Entry Products & Customer Value
-5. Data Quality
-6. Summary & Download
+3. Entry Products & Customer Value
+4. Data Quality
+5. Summary & Download
 
 ## Data and definitions
 
@@ -85,7 +83,6 @@ This is an observed snapshot. Customers near the final date have less time to re
 - Top 10 customers
 - Weekday and month pattern
 - Next-product cross-sell
-- Repeat versus one-time
 - Entry products
 - Data-quality summary
 
