@@ -14,7 +14,7 @@ A simple Streamlit dashboard for the Legal Desk data-science student task. It lo
 2. Cross-Sell: What Customers Buy Next
 3. Entry Products & Customer Value
 4. Data Quality
-5. Summary & Download
+5. Summary & Download, including selectable Cross-Sell and Entry Products charts in the PDF
 
 ## Data and definitions
 

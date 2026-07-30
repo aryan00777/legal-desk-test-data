@@ -11,7 +11,71 @@ from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+from reportlab.pdfbase.pdfmetrics import stringWidth
+from reportlab.platypus import (
+    Flowable,
+    KeepTogether,
+    PageBreak,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+)
+
+
+class HorizontalBarChart(Flowable):
+    """Small vector bar chart that remains sharp in the downloaded PDF."""
+
+    def __init__(
+        self,
+        labels: list[str],
+        values: list[float],
+        value_format: str = "number",
+        width: float = 470,
+    ) -> None:
+        super().__init__()
+        self.labels = [str(label) for label in labels]
+        self.values = [float(value) for value in values]
+        self.value_format = value_format
+        self.width = width
+        self.height = max(92, 24 + 20 * len(self.labels))
+
+    def _formatted_value(self, value: float) -> str:
+        if self.value_format == "percent":
+            return f"{value:.1%}"
+        if self.value_format == "amount":
+            return f"{value:,.2f}"
+        return f"{value:,.0f}"
+
+    def draw(self) -> None:
+        canvas = self.canv
+        label_width = 175
+        bar_start = 184
+        value_width = 58
+        bar_width = max(100, self.width - bar_start - value_width)
+        maximum = max(self.values, default=0) or 1
+        canvas.setStrokeColor(colors.HexColor("#DCE3EA"))
+        canvas.setFillColor(colors.HexColor("#EFF4F7"))
+        canvas.roundRect(bar_start, 7, bar_width, self.height - 13, 3, fill=1, stroke=0)
+
+        for index, (label, value) in enumerate(zip(self.labels, self.values)):
+            y = self.height - 23 - index * 20
+            font_size = 7.6
+            while font_size > 5.8 and stringWidth(label, "Helvetica", font_size) > label_width - 7:
+                font_size -= 0.2
+            canvas.setFont("Helvetica", font_size)
+            canvas.setFillColor(colors.HexColor("#26374A"))
+            canvas.drawRightString(label_width, y, label)
+
+            actual_width = max(1.5, bar_width * max(value, 0) / maximum)
+            canvas.setFillColor(colors.HexColor("#0F8B8D"))
+            canvas.roundRect(bar_start, y - 3, actual_width, 10, 2, fill=1, stroke=0)
+            canvas.setFont("Helvetica-Bold", 7.2)
+            canvas.setFillColor(colors.HexColor("#26374A"))
+            canvas.drawString(
+                bar_start + bar_width + 6,
+                y,
+                self._formatted_value(value),
+            )
 
 
 def _safe_pdf_text(text: str) -> str:
@@ -28,7 +92,10 @@ def _safe_pdf_text(text: str) -> str:
     return escaped
 
 
-def build_pdf_report(report_markdown: str) -> bytes:
+def build_pdf_report(
+    report_markdown: str,
+    charts: list[dict[str, object]] | None = None,
+) -> bytes:
     """Return a polished PDF containing the generated one-page summary."""
     output = BytesIO()
     document = SimpleDocTemplate(
@@ -103,6 +170,33 @@ def build_pdf_report(report_markdown: str) -> bytes:
             )
         else:
             story.append(Paragraph(_safe_pdf_text(line.rstrip("  ")), body_style))
+
+    if charts:
+        story.append(PageBreak())
+        story.append(Paragraph("Selected charts", title_style))
+        for chart in charts:
+            labels = list(chart.get("labels", []))
+            values = list(chart.get("values", []))
+            if not labels or not values:
+                continue
+            chart_elements = [
+                Paragraph(_safe_pdf_text(str(chart["title"])), heading_style),
+            ]
+            subtitle = str(chart.get("subtitle", "")).strip()
+            if subtitle:
+                chart_elements.append(Paragraph(_safe_pdf_text(subtitle), body_style))
+            chart_elements.extend(
+                [
+                    Spacer(1, 3),
+                    HorizontalBarChart(
+                        labels,
+                        values,
+                        value_format=str(chart.get("format", "number")),
+                    ),
+                    Spacer(1, 8),
+                ]
+            )
+            story.append(KeepTogether(chart_elements))
 
     def add_footer(canvas, doc):
         canvas.saveState()

@@ -722,8 +722,105 @@ def summary_page(data, customers, products, entry):
     top_product = products.nlargest(1, "distinct_orders").iloc[0]
     entry_leader = entry.nlargest(1, "customers_acquired").iloc[0] if not entry.empty else None
     dates = data["valid_orders"]["order_date"]
+
+    chart_options = [
+        "Cross-Sell: What Customers Buy Next",
+        "Entry Products & Customer Value",
+    ]
+    st.subheader("Choose charts for the PDF")
+    selected_pdf_charts = st.multiselect(
+        "Charts to include",
+        chart_options,
+        default=chart_options,
+        help="Both charts are included by default. Remove a chart here only when you do not want it in the downloaded PDF.",
+    )
+
+    _, pdf_transitions = next_order_transitions(data)
+    cross_sell_text = "No usable next-order product transitions were available."
+    cross_sell_chart = None
+    if not pdf_transitions.empty:
+        source_options = (
+            pdf_transitions.groupby(["source_product_id", "source_product"])["eligible_source_orders"]
+            .max()
+            .reset_index()
+            .sort_values("eligible_source_orders", ascending=False)
+        )
+        selected_source_name = st.selectbox(
+            "Cross-sell starting product for the PDF",
+            source_options["source_product"],
+            help="The PDF will include the next-order results for this product.",
+        )
+        selected_source_id = source_options.loc[
+            source_options["source_product"] == selected_source_name,
+            "source_product_id",
+        ].iloc[0]
+        selected_transitions = pdf_transitions[
+            pdf_transitions["source_product_id"] == selected_source_id
+        ].sort_values("next_order_share", ascending=False)
+        if not selected_transitions.empty:
+            cross_leader = selected_transitions.iloc[0]
+            cross_sell_text = (
+                f"- Starting product: {selected_source_name}.\n"
+                f"- {cross_leader['next_product']} is the leading observed next product, appearing in "
+                f"{cross_leader['next_order_share']:.1%} of {int(cross_leader['eligible_source_orders'])} "
+                f"eligible next orders across {int(cross_leader['unique_customers'])} customers.\n"
+                f"- The median observed wait was {cross_leader['median_days']:.0f} days."
+            )
+            cross_chart_data = selected_transitions.head(8)
+            cross_sell_chart = {
+                "title": f"What is bought after {selected_source_name}?",
+                "subtitle": (
+                    "Share of eligible observed next orders. "
+                    f"Source-order opportunities: {int(cross_leader['eligible_source_orders'])}."
+                ),
+                "labels": cross_chart_data["next_product"].tolist(),
+                "values": cross_chart_data["next_order_share"].fillna(0).tolist(),
+                "format": "percent",
+            }
+
+    entry_metric_options = {
+        "Repeat rate": ("repeat_rate", "percent"),
+        "Average lifetime revenue": ("average_lifetime_revenue", "amount"),
+        "Customers acquired": ("customers_acquired", "number"),
+    }
+    selected_entry_metric = st.selectbox(
+        "Entry-product metric for the PDF",
+        list(entry_metric_options),
+        help="The downloaded Entry Products chart will rank products using this measure.",
+    )
+    entry_metric, entry_format = entry_metric_options[selected_entry_metric]
+    entry_chart = None
+    entry_section_text = "No usable entry-product records were available."
+    if not entry.empty:
+        entry_value_leader = entry.nlargest(1, entry_metric).iloc[0]
+        entry_value = (
+            f"{entry_value_leader[entry_metric]:.1%}"
+            if entry_format == "percent"
+            else (
+                format_amount(entry_value_leader[entry_metric])
+                if entry_format == "amount"
+                else format_number(entry_value_leader[entry_metric])
+            )
+        )
+        entry_section_text = (
+            f"- {entry_leader['product_name']} is the most common entry product, appearing in the "
+            f"first orders of {int(entry_leader['customers_acquired'])} customers.\n"
+            f"- {entry_value_leader['product_name']} ranks highest by "
+            f"{selected_entry_metric.lower()} at {entry_value}.\n"
+            "- Entry-product relationships are observed associations and do not establish causation."
+        )
+        entry_chart_data = entry.nlargest(8, entry_metric)
+        entry_chart = {
+            "title": f"Entry products ranked by {selected_entry_metric.lower()}",
+            "subtitle": (
+                "A first order may contain multiple products, so customer counts across products can overlap."
+            ),
+            "labels": entry_chart_data["product_name"].tolist(),
+            "values": entry_chart_data[entry_metric].fillna(0).tolist(),
+            "format": entry_format,
+        }
+
     recommendation = "Test a timed second-purchase campaign that pairs the most common entry products with observed next-order products."
-    entry_text = f"- {entry_leader['product_name']} is the most common first-order product, appearing for {int(entry_leader['customers_acquired'])} customers." if entry_leader is not None else "- Entry-product results were unavailable."
     report = f"""# Legal Desk customer insights
 
 **Data period:** {dates.min():%d %B %Y} to {dates.max():%d %B %Y}
@@ -731,11 +828,17 @@ def summary_page(data, customers, products, entry):
 
 ## Business questions
 1. What do customers buy in their next order?
+2. Which entry products are associated with valuable customers?
 
 ## Key insights
 - {repeat_rate:.1%} of purchasing customers are repeat customers; they generate {repeat_revenue_share:.1%} of observed customer revenue.
 - {top_product['product_name']} appears in the most distinct orders ({int(top_product['distinct_orders'])}).
-{entry_text}
+
+## Cross-Sell: What Customers Buy Next
+{cross_sell_text}
+
+## Entry Products & Customer Value
+{entry_section_text}
 
 ## Recommendation
 {recommendation}
@@ -750,9 +853,14 @@ This snapshot has no refunds, cancellations, marketing cost, product margin, or 
 GA4 traffic and funnel events; campaign and channel; acquisition cost; refunds and cancellations; discounts and vouchers; product margin; country or market; support contacts; product-page and checkout behaviour.
 """
     st.markdown(report)
-    report_pdf = build_pdf_report(report)
+    selected_chart_data = []
+    if chart_options[0] in selected_pdf_charts and cross_sell_chart:
+        selected_chart_data.append(cross_sell_chart)
+    if chart_options[1] in selected_pdf_charts and entry_chart:
+        selected_chart_data.append(entry_chart)
+    report_pdf = build_pdf_report(report, selected_chart_data)
     st.download_button(
-        "Download one-page summary as PDF",
+        "Download report with selected charts as PDF",
         report_pdf,
         "legal_desk_customer_insights.pdf",
         "application/pdf",
